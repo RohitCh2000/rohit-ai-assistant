@@ -20,8 +20,8 @@ try:
 except Exception:
     GROQ_API_KEY = None
 
-MODEL_PRIMARY = "llama-3.3-70b-versatile"
-MODEL_FALLBACK = "openai/gpt-oss-20b"
+MODEL_PRIMARY = "meta-llama/llama-4-scout-17b-16e-instruct"
+MODEL_FALLBACK = "openai/gpt-oss-120b"
 
 SYSTEM_PROMPT = """You are Rohit's interview assistant. You answer interview and recruiter
 questions FOR Rohith Reddy (Rohit), an Embedded Software Engineer, so he can
@@ -206,7 +206,7 @@ def jd_match_answer(jd_text: str) -> str:
             model=model,
             messages=messages,
             temperature=0.2,
-            max_tokens=800,
+            max_tokens=1600,
             stream=True,
         )
         parts = []
@@ -235,7 +235,7 @@ def jd_match_answer(jd_text: str) -> str:
     return (
         "⚠️ The JD check could not finish this time "
         f"(reason: {last_error}). Wait one minute and tap Check my match "
-        "again - the AI service limits how many big checks run per minute."
+        "again in a minute."
     )
 
 
@@ -250,7 +250,7 @@ def stream_answer(messages):
                 model=model,
                 messages=messages,
                 temperature=0.3,
-                max_tokens=350,
+                max_tokens=600,
                 stream=True,
             )
             for chunk in stream:
