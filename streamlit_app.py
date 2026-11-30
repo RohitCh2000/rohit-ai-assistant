@@ -200,11 +200,22 @@ def jd_match_answer(jd_text: str) -> str:
     last_error = None
     for model in (MODEL_PRIMARY, MODEL_FALLBACK):
         try:
-            resp = client.chat.completions.create(
-                model=model, messages=messages, temperature=0.1, max_tokens=1000
+            # Streamed, exactly like the chat answers (which work reliably).
+            # The one-shot call kept returning empty answers for JD checks.
+            stream = client.chat.completions.create(
+                model=model,
+                messages=messages,
+                temperature=0.2,
+                max_tokens=900,
+                stream=True,
             )
-            content = resp.choices[0].message.content
-            if content and content.strip():
+            parts = []
+            for chunk in stream:
+                delta = chunk.choices[0].delta.content or ""
+                if delta:
+                    parts.append(delta)
+            content = "".join(parts).strip()
+            if content:
                 return content
             last_error = "the model returned an empty answer"
         except Exception as exc:
