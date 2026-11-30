@@ -9,7 +9,11 @@ The same public link works on phone and laptop.
 Without the secret, the app runs in DEMO mode with a few saved answers.
 """
 
+import hashlib
+import json
+
 import streamlit as st
+import streamlit.components.v1 as components
 
 try:
     GROQ_API_KEY = st.secrets["GROQ_API_KEY"]
@@ -124,6 +128,75 @@ def demo_answer(message: str) -> str:
     )
 
 
+def transcribe_audio(audio_bytes: bytes) -> str:
+    """Voice -> text using Groq Whisper (server-side, same key)."""
+    from groq import Groq
+
+    client = Groq(api_key=GROQ_API_KEY)
+    result = client.audio.transcriptions.create(
+        file=("question.wav", audio_bytes),
+        model="whisper-large-v3-turbo",
+    )
+    return (result.text or "").strip()
+
+
+def speak_button(text: str):
+    """A button that reads the answer aloud with the browser's voice."""
+    clean = text.replace("*", "").replace("#", "").replace("`", "")
+    payload = json.dumps(clean[:1200])
+    components.html(
+        f"""
+        <button onclick="speakIt()" style="font-size:16px;padding:8px 16px;
+          border-radius:8px;border:1px solid #888;background:transparent;
+          color:inherit;cursor:pointer;">&#128266; Hear this answer</button>
+        <script>
+          function speakIt() {{
+            const u = new SpeechSynthesisUtterance({payload});
+            u.rate = 1.0;
+            window.speechSynthesis.cancel();
+            window.speechSynthesis.speak(u);
+          }}
+        </script>
+        """,
+        height=55,
+    )
+
+
+def jd_match_answer(jd_text: str) -> str:
+    """Check a pasted job description against Rohit's real facts."""
+    from groq import Groq
+
+    client = Groq(api_key=GROQ_API_KEY)
+    instruction = (
+        "The user pasted a job description (JD) below. Check it against "
+        "Rohit's facts from the system prompt and answer in this exact "
+        "shape, in very simple English:\n"
+        "1) MATCH: give an honest match percent and one line why.\n"
+        "2) MATCHING: bullet list of JD needs he truly has, with his proof.\n"
+        "3) NOT MATCHING: bullet list of JD needs he does NOT have - be "
+        "honest, use the never-claim list.\n"
+        "4) BRIDGE LINES: for each gap that has a bridge in the system "
+        "prompt, one line he can say (same work, different chip/tool).\n"
+        "5) WARNINGS: only if the JD shows 5+ years required, ITAR / US "
+        "Person / clearance, or C2C - say plainly which rule it breaks.\n\n"
+        "JOB DESCRIPTION:\n" + jd_text[:6000]
+    )
+    messages = [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "user", "content": instruction},
+    ]
+    last_error = None
+    for model in (MODEL_PRIMARY, MODEL_FALLBACK):
+        try:
+            resp = client.chat.completions.create(
+                model=model, messages=messages, temperature=0.2, max_tokens=800
+            )
+            return resp.choices[0].message.content
+        except Exception as exc:
+            last_error = exc
+    return f"The AI service did not answer this time. Please try again. ({last_error})"
+
+
 def stream_answer(messages):
     from groq import Groq
 
@@ -162,11 +235,57 @@ st.caption(
 if "messages" not in st.session_state:
     st.session_state.messages = []
 
+with st.expander("📋 Check a job description — paste it here"):
+    jd_text = st.text_area(
+        "Paste the full job description",
+        height=160,
+        key="jd_text",
+        placeholder="Paste the JD here, then tap Check my match",
+    )
+    if st.button("✅ Check my match"):
+        if not jd_text.strip():
+            st.warning("Paste a job description first.")
+        elif not GROQ_API_KEY:
+            st.info(
+                "Demo mode: the JD checker needs the full LLM on. It turns "
+                "on automatically when the GROQ_API_KEY secret is set."
+            )
+        else:
+            with st.spinner("Checking this JD against your resume..."):
+                st.session_state.jd_result = jd_match_answer(jd_text)
+    if st.session_state.get("jd_result"):
+        st.markdown(st.session_state.jd_result)
+
+st.markdown("**🎤 Or ask by voice:** tap the mic, speak your question, tap stop.")
+audio = st.audio_input("Record your question", key="voice_q")
+voice_prompt = None
+if audio is not None:
+    audio_bytes = audio.getvalue()
+    sig = hashlib.md5(audio_bytes).hexdigest()
+    if sig != st.session_state.get("last_audio_sig"):
+        st.session_state.last_audio_sig = sig
+        if not GROQ_API_KEY:
+            st.info(
+                "Voice questions need the full LLM on (the GROQ_API_KEY "
+                "secret). Typing works in demo mode."
+            )
+        else:
+            try:
+                with st.spinner("Listening... turning your voice into text"):
+                    voice_prompt = transcribe_audio(audio_bytes)
+                if voice_prompt:
+                    st.caption(f'🗣️ You asked: "{voice_prompt}"')
+                else:
+                    st.warning("I could not hear words in that recording. Please try again.")
+            except Exception as exc:
+                st.warning(f"Voice did not work this time: {exc}")
+
 for msg in st.session_state.messages:
     with st.chat_message(msg["role"]):
         st.markdown(msg["content"])
 
-prompt = st.chat_input("Type the interviewer's question…")
+typed_prompt = st.chat_input("Type the interviewer's question…")
+prompt = voice_prompt or typed_prompt
 if prompt:
     st.session_state.messages.append({"role": "user", "content": prompt})
     with st.chat_message("user"):
@@ -184,3 +303,6 @@ if prompt:
             ]
             answer = st.write_stream(stream_answer(api_messages))
     st.session_state.messages.append({"role": "assistant", "content": answer})
+
+if st.session_state.messages and st.session_state.messages[-1]["role"] == "assistant":
+    speak_button(st.session_state.messages[-1]["content"])
