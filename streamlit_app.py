@@ -201,12 +201,19 @@ def jd_match_answer(jd_text: str) -> str:
     for model in (MODEL_PRIMARY, MODEL_FALLBACK):
         try:
             resp = client.chat.completions.create(
-                model=model, messages=messages, temperature=0.1, max_tokens=1200
+                model=model, messages=messages, temperature=0.1, max_tokens=1000
             )
-            return resp.choices[0].message.content
+            content = resp.choices[0].message.content
+            if content and content.strip():
+                return content
+            last_error = "the model returned an empty answer"
         except Exception as exc:
             last_error = exc
-    return f"The AI service did not answer this time. Please try again. ({last_error})"
+    return (
+        "⚠️ The JD check could not finish this time "
+        f"(reason: {last_error}). Wait one minute and tap Check my match "
+        "again - the AI service limits how many big checks run per minute."
+    )
 
 
 def stream_answer(messages):
@@ -263,8 +270,17 @@ with st.expander("📋 Check a job description — paste it here"):
                 "on automatically when the GROQ_API_KEY secret is set."
             )
         else:
-            with st.spinner("Checking this JD against your resume..."):
-                st.session_state.jd_result = jd_match_answer(jd_text)
+            try:
+                with st.spinner("Checking this JD against your resume..."):
+                    result = jd_match_answer(jd_text)
+            except Exception as exc:
+                result = f"⚠️ The JD check failed: {exc}"
+            if not result or not str(result).strip():
+                result = (
+                    "⚠️ The JD check returned an empty answer. Wait one "
+                    "minute and tap Check my match again."
+                )
+            st.session_state.jd_result = result
     if st.session_state.get("jd_result"):
         st.markdown(st.session_state.jd_result)
 
