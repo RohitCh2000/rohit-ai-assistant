@@ -178,7 +178,13 @@ def jd_match_answer(jd_text: str) -> str:
         "4) BRIDGE LINES: for each gap that has a bridge in the system "
         "prompt, one line he can say (same work, different chip/tool).\n"
         "5) WARNINGS: only if the JD shows 5+ years required, ITAR / US "
-        "Person / clearance, or C2C - say plainly which rule it breaks.\n\n"
+        "Person / clearance, or C2C - say plainly which rule it breaks.\n"
+        "ALWAYS print all 5 sections, even when a section is empty - then "
+        "write 'None'. Never end the answer early. Be strict about senior "
+        "scope: owning full SYSTEM ARCHITECTURE, lead roles and technical "
+        "ownership of a whole product are NOT matching for Rohit - he owned "
+        "modules and features, not whole-system architecture. Put those in "
+        "NOT MATCHING.\n\n"
         "JOB DESCRIPTION:\n" + jd_text[:6000]
     )
     messages = [
@@ -189,7 +195,7 @@ def jd_match_answer(jd_text: str) -> str:
     for model in (MODEL_PRIMARY, MODEL_FALLBACK):
         try:
             resp = client.chat.completions.create(
-                model=model, messages=messages, temperature=0.2, max_tokens=800
+                model=model, messages=messages, temperature=0.2, max_tokens=1200
             )
             return resp.choices[0].message.content
         except Exception as exc:
