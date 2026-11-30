@@ -72,6 +72,10 @@ ONLY THESE FACTS ABOUT ROHIT (never invent more)
   if a role needs ITAR / US Person / clearance, say honestly that he is not
   eligible for that part.
 
+EMPLOYER LOCK (very important)
+- His ONLY employers are Honeywell (Apr 2025 - now) and L&T Technology Services / LTTS (Mar 2021 - Feb 2024). He has NEVER worked at NVIDIA, Meta, Amazon, Google, or any other company. NEVER name any other company as his workplace.
+- NVIDIA Jetson AGX Orin is a CHIP he used at Honeywell. It is not his employer. His total experience is 4+ years, never 10+ years.
+
 NEVER CLAIM (he does not have these - use a bridge line instead)
 - No direct Xilinx Zynq/Versal, no QC8797, no NVIDIA Drive Thor, no QNN,
   no apex.ai/AOS, no QNX, no Renesas or TI DSP core work, no Qt core work,
@@ -136,6 +140,7 @@ def transcribe_audio(audio_bytes: bytes) -> str:
     result = client.audio.transcriptions.create(
         file=("question.wav", audio_bytes),
         model="whisper-large-v3-turbo",
+        language="en",
     )
     return (result.text or "").strip()
 
@@ -185,6 +190,7 @@ def jd_match_answer(jd_text: str) -> str:
         "ownership of a whole product are NOT matching for Rohit - he owned "
         "modules and features, not whole-system architecture. Put those in "
         "NOT MATCHING.\n\n"
+        "Use ONLY facts from the system prompt. His only employers are Honeywell and LTTS; his experience is 4+ years. NOT MATCHING may list ONLY needs that appear in this JD and that he lacks - do not add ITAR, clearance, or C2C unless the JD itself mentions them.\n\n"
         "JOB DESCRIPTION:\n" + jd_text[:6000]
     )
     messages = [
@@ -195,7 +201,7 @@ def jd_match_answer(jd_text: str) -> str:
     for model in (MODEL_PRIMARY, MODEL_FALLBACK):
         try:
             resp = client.chat.completions.create(
-                model=model, messages=messages, temperature=0.2, max_tokens=1200
+                model=model, messages=messages, temperature=0.1, max_tokens=1200
             )
             return resp.choices[0].message.content
         except Exception as exc:
@@ -214,7 +220,7 @@ def stream_answer(messages):
                 model=model,
                 messages=messages,
                 temperature=0.3,
-                max_tokens=500,
+                max_tokens=350,
                 stream=True,
             )
             for chunk in stream:
