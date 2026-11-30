@@ -197,29 +197,41 @@ def jd_match_answer(jd_text: str) -> str:
         {"role": "system", "content": SYSTEM_PROMPT},
         {"role": "user", "content": instruction},
     ]
-    last_error = None
+    import time
+
+    errors = []
+
+    def try_model(model):
+        stream = client.chat.completions.create(
+            model=model,
+            messages=messages,
+            temperature=0.2,
+            max_tokens=800,
+            stream=True,
+        )
+        parts = []
+        for chunk in stream:
+            delta = chunk.choices[0].delta.content or ""
+            if delta:
+                parts.append(delta)
+        return "".join(parts).strip()
+
     for model in (MODEL_PRIMARY, MODEL_FALLBACK):
-        try:
-            # Streamed, exactly like the chat answers (which work reliably).
-            # The one-shot call kept returning empty answers for JD checks.
-            stream = client.chat.completions.create(
-                model=model,
-                messages=messages,
-                temperature=0.2,
-                max_tokens=900,
-                stream=True,
-            )
-            parts = []
-            for chunk in stream:
-                delta = chunk.choices[0].delta.content or ""
-                if delta:
-                    parts.append(delta)
-            content = "".join(parts).strip()
-            if content:
-                return content
-            last_error = "the model returned an empty answer"
-        except Exception as exc:
-            last_error = exc
+        for attempt in (1, 2):
+            try:
+                content = try_model(model)
+                if content:
+                    return content
+                errors.append(f"{model}: empty answer")
+                break
+            except Exception as exc:
+                text = str(exc)
+                errors.append(f"{model}: {text[:180]}")
+                if ("429" in text or "rate" in text.lower()) and attempt == 1:
+                    time.sleep(20)
+                    continue
+                break
+    last_error = " | ".join(errors)
     return (
         "⚠️ The JD check could not finish this time "
         f"(reason: {last_error}). Wait one minute and tap Check my match "
